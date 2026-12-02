@@ -474,6 +474,7 @@ sap.ui.define([
             var oModel = this.getView().getModel("detailModel");
             var oBundle = this.getView().getModel("i18n").getResourceBundle();
             var that = this;
+            var tLoadStart = performance.now();
 
             var sFecIni = oModel.getProperty("/fec_ini");
             var sFecFin = oModel.getProperty("/fec_fin");
@@ -676,7 +677,10 @@ sap.ui.define([
 
                     console.log("[DynamicTable] Tras GET - productAllocationObject:", oModel.getProperty("/productAllocationObject"), "| l_key_char:", oModel.getProperty("/l_key_char"));
 
+                    var tBuildStart = performance.now();
                     that._buildTable(aColumns);
+                    console.log("[Perf] _buildTable (construccion de la tabla en pantalla): " + Math.round(performance.now() - tBuildStart) +
+                        " ms | columnas: " + aColumns.length + " | filas: " + ((oModel.getProperty("/rows") || []).length));
 
                     // Un nuevo GET siempre vuelve a modo lectura (ver arriba:
                     // /editMode = false), asi que cualquier lock que se tuviera
@@ -689,6 +693,8 @@ sap.ui.define([
                     that._releaseAllHeldLocks().then(function () {
                         return that._refreshLockStatus(sProductAllocationObject);
                     }).then(function () {
+                        console.log("[Perf] Carga completa de la tabla (OData + construccion + estado de locks): " +
+                            Math.round(performance.now() - tLoadStart) + " ms");
                         if (typeof fnAfterSuccess === "function") {
                             fnAfterSuccess();
                         }
