@@ -787,7 +787,29 @@ sap.ui.define([
                     var aAll = oRocOptionsModel.getProperty("/allItems") || [];
                     oRocOptionsModel.setProperty("/items", [{ Clave: "", Desc: "" }].concat(aAll));
                 };
-                that._loadValueHelp("*", "", oRocOptionsModel, sRocDataElement, null, fnApplyRocOptions);
+                // Cache de la lista ROC por division + objeto de asignacion + data
+                // element: la lista no cambia entre GOs, asi que solo se pide al
+                // backend la primera vez de cada combinacion en la sesion.
+                var oRocDetailModel = that.getView().getModel("detailModel");
+                var sRocCacheKey = [
+                    (oRocDetailModel.getProperty("/division") || "").trim(),
+                    oRocDetailModel.getProperty("/productAllocationObject") || oRocDetailModel.getProperty("/l_key_char") || "",
+                    sRocDataElement
+                ].join("|");
+                that._oRocCache = that._oRocCache || {};
+                var aRocCached = that._oRocCache[sRocCacheKey];
+                if (aRocCached) {
+                    console.log("[Perf] ValueHelp ROC tomado de cache (sin llamada al backend):", sRocCacheKey);
+                    oRocOptionsModel.setSizeLimit(Math.max(aRocCached.length, 100));
+                    oRocOptionsModel.setProperty("/allItems", aRocCached);
+                    fnApplyRocOptions();
+                } else {
+                    that._loadValueHelp("*", "", oRocOptionsModel, sRocDataElement, null, function () {
+                        fnApplyRocOptions();
+                        var aRocLoaded = oRocOptionsModel.getProperty("/allItems") || [];
+                        if (aRocLoaded.length > 0) { that._oRocCache[sRocCacheKey] = aRocLoaded; }
+                    });
+                }
             }
 
             aVisibleColumns.forEach(function (oCol) {
