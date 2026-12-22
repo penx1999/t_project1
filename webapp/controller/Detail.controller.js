@@ -1111,16 +1111,16 @@ sap.ui.define([
                 }
             });
 
-            if (sConsumedQtyField) {
-                for (var iSel = 0; iSel < aSelectedIndices.length; iSel++) {
-                    var oRow = aRows[aSelectedIndices[iSel]];
-                    var fConsumedQty = parseFloat(String(oRow[sConsumedQtyField] || "0").replace(/,/g, ""));
-                    if (!isNaN(fConsumedQty) && fConsumedQty > 0) {
-                        MessageBox.error(this.getView().getModel("i18n").getResourceBundle().getText("msgConsumeDetected"));
-                        return;
-                    }
-                }
-            }
+            // if (sConsumedQtyField) {
+            //     for (var iSel = 0; iSel < aSelectedIndices.length; iSel++) {
+            //         var oRow = aRows[aSelectedIndices[iSel]];
+            //         var fConsumedQty = parseFloat(String(oRow[sConsumedQtyField] || "0").replace(/,/g, ""));
+            //         if (!isNaN(fConsumedQty) && fConsumedQty > 0) {
+            //             MessageBox.error(this.getView().getModel("i18n").getResourceBundle().getText("msgConsumeDetected"));
+            //             return;
+            //         }
+            //     }
+            // }
 
             aSelectedIndices.sort(function (a, b) { return b - a; });
 
