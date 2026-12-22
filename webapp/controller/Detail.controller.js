@@ -3419,6 +3419,12 @@ sap.ui.define([
         },
 
         onSave: function () {
+            // Un solo guardado a la vez: los clics adicionales mientras hay un
+            // guardado en curso se ignoran sin mostrar ningun mensaje.
+            if (this._bSaving) {
+                return;
+            }
+
             var oModel = this.getView().getModel("detailModel");
             var oBundle = this.getView().getModel("i18n").getResourceBundle();
             var aChangedRows = this._getChangedRows();
@@ -3429,6 +3435,7 @@ sap.ui.define([
             }
 
             var that = this;
+            this._bSaving = true;
             // Antes de guardar se confirma que el lock sigue siendo de esta
             // sesion: si otra sesion lo descarto (Discard Lock), no se guarda
             // y la tabla vuelve a solo lectura.
@@ -3437,6 +3444,7 @@ sap.ui.define([
                     that._saveAfterLockCheck(aChangedRows);
                     return;
                 }
+                that._bSaving = false;
                 if (sState === "unavailable") {
                     MessageBox.error(oBundle.getText("msgLockServiceUnavailable"), {
                         actions: [MessageBox.Action.OK],
@@ -3461,26 +3469,42 @@ sap.ui.define([
                         that._executeGoFilter(sQuotaId, sFilterValue);
                     }
                 });
+            }).catch(function (oErr) {
+                that._bSaving = false;
+                throw oErr;
             });
         },
 
         _saveAfterLockCheck: function (aChangedRows) {
             var oModel = this.getView().getModel("detailModel");
             var that = this;
+            // _onSaveAfterPlantCheck es sincrono hasta el POST: si termina sin
+            // haber lanzado el POST (validaciones fallidas), se libera el guardado.
+            var fnRunPlantCheck = function (aInvalidPlantRows) {
+                that._bSavePosting = false;
+                try {
+                    that._onSaveAfterPlantCheck(aChangedRows, aInvalidPlantRows);
+                } finally {
+                    if (!that._bSavePosting) {
+                        that._bSaving = false;
+                    }
+                }
+            };
             // La validacion de Plant contra el search help no se ejecuta si el
             // guardado incluye filas eliminadas (boton DELETE, sea una fila ya
             // existente o una recien agregada): borrar una fila no debe
             // bloquearse ni condicionarse por el valor de Plant de las demas filas.
             if (this._hasDeletedRows) {
-                this._onSaveAfterPlantCheck(aChangedRows, []);
+                fnRunPlantCheck([]);
                 return;
             }
             var aColumnsForPlantCheck = oModel.getProperty("/columns") || [];
             var aRowDataForPlantCheck = aChangedRows.map(function (oCr) {
                 return { rowData: oCr.rowData, rowIndex: oCr.rowIndex };
             });
-            this._validatePlantValues(aRowDataForPlantCheck, aColumnsForPlantCheck).then(function (aInvalidPlantRows) {
-                that._onSaveAfterPlantCheck(aChangedRows, aInvalidPlantRows);
+            this._validatePlantValues(aRowDataForPlantCheck, aColumnsForPlantCheck).then(fnRunPlantCheck).catch(function (oErr) {
+                that._bSaving = false;
+                throw oErr;
             });
         },
 
@@ -3795,8 +3819,10 @@ sap.ui.define([
             var that = this;
             var aPayloadItems = this._buildPayloadArray(aChangedRows, sFecIni);
 
+            this._bSavePosting = true;
             this._executePost(aPayloadItems)
                 .then(function (oSapMsg) {
+                    that._bSaving = false;
                     if (oSapMsg && oSapMsg.text) {
                         var sType = "Information";
                         var sSev = (oSapMsg.severity || "").toLowerCase();
@@ -3820,11 +3846,15 @@ sap.ui.define([
                     that._hasDeletedRows = false;
                     that._aDeletedRows = [];
                     oModel.setProperty("/cancelForceEnabled", true);
+                    // Se deshabilita SAVE de inmediato: los cambios ya se guardaron
+                    // y la recarga puede tardar.
+                    oModel.setProperty("/hasChanges", false);
                     var sObj = oModel.getProperty("/productAllocationObject");
                     oModel.setProperty("/busy", true);
                     that._loadDynamicFields(sObj);
                 })
                 .catch(function (oError) {
+                    that._bSaving = false;
                     that._restoreDeletedRowsAfterSaveError();
                     oModel.setProperty("/busy", false);
                     oModel.setProperty("/hasChanges", false);
